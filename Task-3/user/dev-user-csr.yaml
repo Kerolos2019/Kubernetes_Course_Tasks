@@ -1,0 +1,13 @@
+# CertificateSigningRequest for dev-user.
+# REQUEST_BASE64 is replaced with the one-line base64 of dev-user.csr:
+#   sed "s#REQUEST_BASE64#$(base64 < dev-user.csr | tr -d '\n')#" user/dev-user-csr.yaml | kubectl apply -f -
+apiVersion: certificates.k8s.io/v1
+kind: CertificateSigningRequest
+metadata:
+  name: dev-user
+spec:
+  request: REQUEST_BASE64
+  signerName: kubernetes.io/kube-apiserver-client   # "a certificate for logging in to the API server"
+  expirationSeconds: 2592000                        # 30 days
+  usages:
+    - client auth

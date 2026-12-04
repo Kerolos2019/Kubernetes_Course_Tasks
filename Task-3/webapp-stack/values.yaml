@@ -1,0 +1,48 @@
+# Default values for the webapp-stack chart.
+# Every {{ .Values.x.y }} in templates/ reads from here.
+# Override at install time:  helm install ... --set app.replicaCount=3
+
+app:
+  replicaCount: 2
+  image:
+    repository: kerolosssss/webapp-api     # course: webapp-api (minikube image load)
+    tag: task3
+  title: "hello in MLOPS MENA COMMUNITY"
+  environment: dev
+
+mysql:
+  database: webapp
+  port: 3306
+  auth:
+    rootPassword: rootpass123
+    user: webapp
+    password: webapp123
+    replicationUser: repl
+    replicationPassword: repl123
+  write:
+    replicaCount: 1
+    image:
+      repository: kerolosssss/webapp-mysql  # course: webapp-mysql
+      tag: task3
+  read:
+    replicaCount: 2
+    image:
+      repository: kerolosssss/webapp-mysql
+      tag: task3
+  # Extra mysqld flags. All 3 MySQL servers run on one node (they share the hostPath PV),
+  # so these keep memory low enough for KubeLabs "Small" (2 GB) nodes. Set to [] to remove.
+  extraArgs:
+    - "--performance-schema=OFF"
+    - "--innodb-buffer-pool-size=64M"
+
+storage:
+  pv:
+    size: 2Gi
+    hostPath: /data/webapp-mysql
+    node: node-01          # course: minikube-m02
+  pvc:
+    size: 2Gi
+  storageClassName: manual
+
+ingress:
+  className: nginx

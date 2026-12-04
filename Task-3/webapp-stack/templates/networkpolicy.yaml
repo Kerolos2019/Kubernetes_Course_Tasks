@@ -1,0 +1,21 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mysql-allow-app
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app: mysql                       # protects all 3 MySQL Pods (write and read)
+  policyTypes: [Ingress]               # from now on, incoming traffic is blocked unless allowed below
+  ingress:
+    - from:                            # two items under one "from" = OR
+        - podSelector:
+            matchLabels:
+              app: webapp-api          # the app
+        - podSelector:
+            matchLabels:
+              app: mysql               # replicas copying from mysql-write
+      ports:
+        - protocol: TCP
+          port: {{ .Values.mysql.port }}

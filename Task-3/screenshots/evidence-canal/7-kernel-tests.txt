@@ -1,0 +1,39 @@
+Evidence: why NetworkPolicy enforcement (Calico/Canal) could not run on the KubeLabs kernel
+Kernel: 6.1.141, built without loadable-module support (/proc/modules does not exist)
+
+=== dev-machine: no module loading possible ===
+root@dev-machine:/workspace/Task-3# uname -r
+6.1.141
+root@dev-machine:/workspace/Task-3# lsmod | grep -i rpfilter
+libkmod: ERROR ../libkmod/libkmod-module.c:1762 kmod_module_new_from_loaded: could not open /proc/modules: No such file or directory
+Error: could not get list of modules: No such file or directory
+
+=== Calico iptables mode: Felix cannot program its anti-spoofing rule (see 4-felix-rpfilter-log.txt) ===
+Warning: Extension rpfilter revision 0 not supported, missing kernel module?
+iptables-restore: line 18 failed
+-> calico-node readiness probe: HTTP probe failed with statuscode: 503 (canal 1/2)
+-> new Pods had no network:  nslookup kubernetes.default -> ";; connection timed out; no servers could be reached"
+
+=== nftables 'fib' (used by Calico nftables mode) IS supported on node-01 ===
+root@dev-machine:/workspace/Task-3# kubectl exec -n kube-system canal-98p94 -c calico-node -- sh -c 'nft add table inet kltest && nft add chain inet kltest c && nft add rule inet kltest c fib saddr . mark . iif oif 0 drop && echo FIB-OK; nft delete table inet kltest 2>/dev/null; echo done'
+FIB-OK
+done
+
+=== kube-proxy nftables mode (required by Calico nftables mode): kernel lacks 'numgen' ===
+E1204 05:48:45.395247       1 proxier.go:1874] "nftables sync failed" err=<
+        /dev/stdin:107:110-128: Error: Could not process rule: No such file or directory
+        add rule ip kube-proxy service-FY5PMXPG-kube-system/kube-dns/udp/dns meta l4proto udp dnat ip addr . port to numgen random mod 2 map { 0 : 10.244.1.2 . 53 , 1 : 10.244.2.2 . 53 }
+                                                                                                                     ^^^^^^^^^^^^^^^^^^^
+I1204 05:48:45.395440       1 proxier.go:1211] "Sync failed" ipFamily="IPv4" retryingTime="30s"
+-> kube-proxy reverted to iptables mode
+
+=== Calico nftables mode + kube-proxy iptables mode (unsupported mix): canal 2/2, but new Pods cannot reach outside ===
+coredns-5bc6d87c97-6glhc   0/1   Running   2 (7s ago)    3m57s   10.244.2.4   node-01
+coredns-5bc6d87c97-bchmw   0/1   Running   2 (17s ago)   3m57s   10.244.0.2   cplane-01
+[pod/coredns-5bc6d87c97-6glhc/coredns] [ERROR] plugin/errors: 2 ... HINFO: read udp 10.244.2.4:36623->1.1.1.1:53: i/o timeout
+[pod/coredns-5bc6d87c97-bchmw/coredns] [ERROR] plugin/errors: 2 ... HINFO: read udp 10.244.0.2:44806->8.8.8.8:53: i/o timeout
+
+=== Conclusion ===
+Every Calico mode needs a kernel feature this KubeLabs kernel lacks (iptables 'rpfilter' or nftables 'numgen'
+for kube-proxy), and modules cannot be loaded. The environment was recreated with the default flannel CNI.
+The NetworkPolicy in the chart is correct and is created, but flannel does not enforce it (check 14).

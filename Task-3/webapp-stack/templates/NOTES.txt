@@ -1,0 +1,15 @@
+Release "{{ .Release.Name }}" installed in namespace "{{ .Release.Namespace }}".
+
+App:   {{ .Values.app.replicaCount }} x {{ .Values.app.image.repository }}:{{ .Values.app.image.tag }}
+MySQL: {{ .Values.mysql.write.replicaCount }} write + {{ .Values.mysql.read.replicaCount }} read ({{ .Values.mysql.read.image.repository }}:{{ .Values.mysql.read.image.tag }})
+Data:  {{ .Values.storage.pv.hostPath }} on node {{ .Values.storage.pv.node }}
+
+Watch the Pods:
+  kubectl get pods -n {{ .Release.Namespace }} -w
+
+Check replication:
+  kubectl logs deploy/mysql-read -n {{ .Release.Namespace }} | grep -i replica
+
+Open the app (admin context, second terminal):
+  kubectl --context <admin-context> port-forward -n ingress-nginx svc/ingress-nginx-controller 8080:80
+  curl http://localhost:8080/api/info

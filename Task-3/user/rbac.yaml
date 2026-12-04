@@ -1,0 +1,66 @@
+# Rights for dev-user. Apply as ADMIN:  kubectl apply -f user/rbac.yaml
+# 1) Role + RoleBinding: everything the chart needs, only inside webapp-stack
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: webapp-developer
+  namespace: webapp-stack
+rules:
+  - apiGroups: [""]                    # core group
+    resources: [pods, services, configmaps, secrets, persistentvolumeclaims]
+    verbs: ["*"]                       # secrets: Helm stores each release as a Secret
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: ["*"]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies, ingresses]
+    verbs: ["*"]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods/exec, pods/attach, pods/portforward]
+    verbs: [get, create]
+  - apiGroups: [""]
+    resources: [events, endpoints]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]      # extra: EndpointSlices, the replacement for Endpoints (deprecated in v1.33+)
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: webapp-developer-binding
+  namespace: webapp-stack
+subjects:
+  - kind: User
+    name: dev-user                     # = CN of the certificate
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: webapp-developer
+  apiGroup: rbac.authorization.k8s.io
+---
+# 2) ClusterRole + ClusterRoleBinding: PVs have no namespace, so a Role can't cover them
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pv-manager
+rules:
+  - apiGroups: [""]
+    resources: [persistentvolumes]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pv-manager-binding
+subjects:
+  - kind: User
+    name: dev-user
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: pv-manager
+  apiGroup: rbac.authorization.k8s.io
