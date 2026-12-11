@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: webapp
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ibrahimkerolos97-blip/webapp-gitops.git
+    targetRevision: main
+    path: charts/webapp-stack
+    helm:
+      releaseName: webapp
+      valueFiles:
+        - ../../environments/dev/values.yaml   # relative to path: back to the repo root
+  destination:
+    server: https://kubernetes.default.svc     # this same cluster
+    namespace: webapp-stack
+  syncPolicy:
+    automated:
+      prune: true                              # delete objects that were removed from Git
+      selfHeal: true                           # undo manual changes in the cluster
+    syncOptions:
+      - CreateNamespace=true                   # fresh KubeLabs cluster: create webapp-stack if missing

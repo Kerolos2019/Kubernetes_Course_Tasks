@@ -1,0 +1,18 @@
+# Values for the argo/argo-cd Helm chart on a KubeLabs cluster (Small nodes, 2 GB each).
+#   helm install argocd argo/argo-cd -n argocd --create-namespace --version <chart-version> -f argocd-values.yaml
+global:
+  nodeSelector:
+    kubernetes.io/hostname: node-02   # keep Argo CD off node-01, where the 3 MySQL servers live
+dex:
+  enabled: false                       # no SSO: we log in as admin
+notifications:
+  enabled: false                       # no Slack/email notifications
+configs:
+  params:
+    server.insecure: true              # UI over plain HTTP through port-forward (lab only)
+    # KubeLabs shows forwarded ports at https://<vm>-ide.kube-labs.net/proxy/8081/, only inside the IDE:
+    server.basehref: /proxy/8081/      # Argo CD's pages live under that path prefix
+    server.content.security.policy: "frame-ancestors *"   # let the IDE's Simple Browser frame the UI (lab only)
+    # Inside the IDE's frame, Chrome blocks Argo CD's login cookie (third-party cookie), so the login loops.
+    # Lab only: the UI is reachable only through a private port-forward on a throwaway cluster. Never in production.
+    server.disable.auth: true
