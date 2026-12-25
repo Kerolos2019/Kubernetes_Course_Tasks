@@ -1,0 +1,7 @@
+# One namespace for everything the inference platform runs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-inference
+  labels:
+    app.kubernetes.io/part-of: gpu-ai-inference

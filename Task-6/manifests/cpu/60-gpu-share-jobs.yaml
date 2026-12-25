@@ -1,0 +1,49 @@
+# CPU fallback version of the Kueue demo jobs: same names, same queue, same (simulated) GPU request.
+# There is no real GPU here, so they just print and sleep.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gpu-burn-1
+  namespace: ai-inference
+  labels:
+    kueue.x-k8s.io/queue-name: ai-queue
+spec:
+  suspend: true
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: gpu-burn
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: burn
+        image: busybox:1.37
+        command: ["sh", "-c", "echo \"$HOSTNAME admitted with 1 (simulated) nvidia.com/gpu\"; sleep 900"]
+        resources:
+          requests: {cpu: 100m, memory: 64Mi, nvidia.com/gpu: 1}
+          limits:   {memory: 128Mi, nvidia.com/gpu: 1}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gpu-burn-2
+  namespace: ai-inference
+  labels:
+    kueue.x-k8s.io/queue-name: ai-queue
+spec:
+  suspend: true
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: gpu-burn
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: burn
+        image: busybox:1.37
+        command: ["sh", "-c", "echo \"$HOSTNAME admitted with 1 (simulated) nvidia.com/gpu\"; sleep 900"]
+        resources:
+          requests: {cpu: 100m, memory: 64Mi, nvidia.com/gpu: 1}
+          limits:   {memory: 128Mi, nvidia.com/gpu: 1}

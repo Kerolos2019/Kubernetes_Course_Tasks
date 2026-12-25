@@ -1,0 +1,12 @@
+# Run:ai Fake GPU Operator (chart 0.2.1) - SIMULATES NVIDIA GPUs on a node without a GPU.
+#   helm upgrade -i gpu-operator oci://ghcr.io/run-ai/fake-gpu-operator/fake-gpu-operator \
+#     -n gpu-operator --create-namespace --version 0.2.1 -f helm/fake-gpu-operator-values.yaml
+# The node must carry the pool label:  kubectl label node <node> run.ai/simulated-gpu-node-pool=default
+# Result: a (fake) device plugin registers nvidia.com/gpu: 4, and GPU Pods get a simulated nvidia-smi.
+# Nothing can compute on these GPUs - they stand in for 1 T4 time-sliced 4 ways.
+topology:
+  nodePools:
+    default:
+      gpuProduct: Tesla-T4
+      gpuCount: 4
+      gpuMemory: 15360

@@ -1,0 +1,17 @@
+# Stable internal address for the vLLM Pods: vllm.ai-inference.svc:80 -> Pod :8000.
+# Only Ready Pods (readiness probe passed = model loaded) become endpoints.
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm
+  namespace: ai-inference
+  labels:
+    app: vllm
+spec:
+  type: ClusterIP
+  selector:
+    app: vllm
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8000

@@ -1,0 +1,77 @@
+# vLLM serving Qwen2.5-1.5B-Instruct on the (time-sliced) NVIDIA T4.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm
+  namespace: ai-inference
+  labels:
+    app: vllm
+    kueue.x-k8s.io/queue-name: ai-queue   # Kueue must admit each Pod before it can be scheduled
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # one model server per GPU slice: stop the old Pod before starting the new one
+  selector:
+    matchLabels:
+      app: vllm
+  template:
+    metadata:
+      labels:
+        app: vllm
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+      - name: vllm
+        image: vllm/vllm-openai:v0.35.0          # CUDA 13 build: needs NVIDIA driver >= 580 on the host
+        command: ["vllm", "serve"]
+        args:
+        - "Qwen/Qwen2.5-1.5B-Instruct"           # public model, no Hugging Face token needed
+        - "--served-model-name=qwen"             # clients call it "qwen"
+        - "--dtype=half"                         # T4 (Turing) has no bfloat16 -> use float16
+        - "--max-model-len=4096"                 # shorter context = smaller KV cache
+        - "--gpu-memory-utilization=0.60"        # leave ~40% of the 16 GB for the 2nd time-sliced Pod
+        - "--host=0.0.0.0"
+        - "--port=8000"
+        env:
+        - name: HF_HOME
+          value: /root/.cache/huggingface        # = the PVC mount below
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: "1"
+            memory: 4Gi
+            nvidia.com/gpu: 1                    # one of the 4 time-sliced replicas
+          limits:
+            memory: 10Gi
+            nvidia.com/gpu: 1                    # extended resources: limit must equal request
+        # --- health checks -------------------------------------------------
+        # The API server only starts listening AFTER the model is loaded on the GPU.
+        startupProbe:              # first start downloads ~3 GB: allow up to 15 min
+          httpGet: {path: /health, port: http}
+          periodSeconds: 10
+          failureThreshold: 90
+        readinessProbe:            # Ready = the API can list our model -> Service sends traffic
+          httpGet: {path: /v1/models, port: http}
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        livenessProbe:             # engine alive? if /health fails 3x in a row -> restart
+          httpGet: {path: /health, port: http}
+          periodSeconds: 15
+          timeoutSeconds: 5
+          failureThreshold: 3
+        volumeMounts:
+        - name: model-cache
+          mountPath: /root/.cache/huggingface
+        - name: shm
+          mountPath: /dev/shm
+      volumes:
+      - name: model-cache
+        persistentVolumeClaim:
+          claimName: model-cache
+      - name: shm                  # PyTorch uses shared memory; the container default (64 MB) is too small
+        emptyDir:
+          medium: Memory
+          sizeLimit: 1Gi

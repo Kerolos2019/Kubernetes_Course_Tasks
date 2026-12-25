@@ -1,0 +1,10 @@
+# Never commit secrets (course rule)
+*.pem
+*.key
+.env
+hf-token*
+kubeconfig*
+.kube/
+*credentials*
+# local scratch
+*.log

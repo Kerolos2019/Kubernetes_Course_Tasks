@@ -1,0 +1,24 @@
+# NGINX Ingress = the single entry point.  Client -> Ingress (host vllm.local) -> Service vllm -> Pod.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vllm
+  namespace: ai-inference
+  annotations:
+    # LLM answers can take longer than NGINX's default 60 s, especially on CPU.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: vllm.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: vllm
+            port:
+              number: 80

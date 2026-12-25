@@ -1,0 +1,39 @@
+# Kueue admission control (Kueue v0.21, API kueue.x-k8s.io/v1beta2).
+#
+#   workload --(label queue-name)--> LocalQueue (in our namespace)
+#            --> ClusterQueue (cluster-wide quota) --> admitted or pending
+#
+# The node advertises 4 nvidia.com/gpu (1 physical T4 x 4 time-slices),
+# but this team's quota is only 2. So a 3rd GPU workload stays PENDING in Kueue
+# even though the node still has free slices: the limit is the quota, not the hardware.
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ResourceFlavor
+metadata:
+  name: default-flavor          # one node type, so one "flavor"
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ClusterQueue
+metadata:
+  name: gpu-cluster-queue
+spec:
+  namespaceSelector: {}         # LocalQueues in any namespace may point here
+  queueingStrategy: BestEffortFIFO
+  resourceGroups:
+  - coveredResources: ["cpu", "memory", "nvidia.com/gpu"]
+    flavors:
+    - name: default-flavor
+      resources:
+      - name: "cpu"
+        nominalQuota: 4
+      - name: "memory"
+        nominalQuota: 12Gi
+      - name: "nvidia.com/gpu"
+        nominalQuota: 2         # the quota we demonstrate
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: LocalQueue
+metadata:
+  name: ai-queue
+  namespace: ai-inference
+spec:
+  clusterQueue: gpu-cluster-queue

@@ -1,0 +1,81 @@
+# FIRST KUBELABS STEP (before real inference): a tiny stand-in API used to test PVC, probes, Service and Ingress.
+# Same name, labels, queue, probes, PVC mount, Service and Ingress as the real one.
+# It answers /health, /v1/models and /v1/chat/completions with a fixed reply.
+# "Downloading the model" = on the first start it sleeps 30 s and writes a file into the PVC;
+# on later starts the file is already there, so it starts at once.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm
+  namespace: ai-inference
+  labels:
+    app: vllm
+    kueue.x-k8s.io/queue-name: ai-queue
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vllm
+  template:
+    metadata:
+      labels:
+        app: vllm
+    spec:
+      containers:
+      - name: vllm
+        image: python:3.12-slim
+        command: ["python3", "-u", "-c"]
+        args:
+        - |
+          import json, os, time
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          model = "/root/.cache/huggingface/hub/fake-qwen.bin"
+          if os.path.exists(model):
+              print("model found in cache, no download", flush=True)
+          else:
+              print("downloading model (simulated, 30 s) ...", flush=True)
+              time.sleep(30)
+              os.makedirs(os.path.dirname(model), exist_ok=True)
+              open(model, "w").write("x" * 1000000)
+              print("download finished, saved to the PVC", flush=True)
+          class H(BaseHTTPRequestHandler):
+              def reply(self, code, body):
+                  data = json.dumps(body).encode()
+                  self.send_response(code); self.send_header("Content-Type", "application/json")
+                  self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+              def do_GET(self):
+                  if self.path == "/health": self.reply(200, {})
+                  elif self.path == "/v1/models": self.reply(200, {"object": "list", "data": [{"id": "qwen", "object": "model"}]})
+                  else: self.reply(404, {"error": "not found"})
+              def do_POST(self):
+                  n = int(self.headers.get("Content-Length", 0)); req = json.loads(self.rfile.read(n) or b"{}")
+                  q = req.get("messages", [{}])[-1].get("content", "")
+                  self.reply(200, {"object": "chat.completion", "model": "qwen",
+                      "choices": [{"message": {"role": "assistant", "content": f"(rehearsal stand-in, pod {os.environ['HOSTNAME']}) you asked: {q}"}}]})
+          print("serving on :8000", flush=True)
+          HTTPServer(("0.0.0.0", 8000), H).serve_forever()
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests: {cpu: 50m, memory: 64Mi, nvidia.com/gpu: 1}
+          limits:   {memory: 128Mi, nvidia.com/gpu: 1}
+        startupProbe:
+          httpGet: {path: /health, port: http}
+          periodSeconds: 5
+          failureThreshold: 30
+        readinessProbe:
+          httpGet: {path: /v1/models, port: http}
+          periodSeconds: 10
+        livenessProbe:
+          httpGet: {path: /health, port: http}
+          periodSeconds: 15
+        volumeMounts:
+        - name: model-cache
+          mountPath: /root/.cache/huggingface
+      volumes:
+      - name: model-cache
+        persistentVolumeClaim:
+          claimName: model-cache

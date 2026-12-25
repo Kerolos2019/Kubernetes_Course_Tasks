@@ -1,0 +1,24 @@
+# Values for the NVIDIA device plugin Helm chart (nvdp/nvidia-device-plugin 0.20.2).
+#
+#   helm upgrade -i nvdp nvdp/nvidia-device-plugin -n nvidia-device-plugin --create-namespace \
+#     --version 0.20.2 -f helm/nvidia-device-plugin-values.yaml
+#
+# Time-slicing: the plugin advertises 1 physical GPU as 4 "replicas" of nvidia.com/gpu.
+# Each Pod that gets one replica can use the WHOLE GPU, taking turns with the others
+# (no memory isolation, no fault isolation - that is what MIG would add).
+config:
+  map:
+    default: |-
+      version: v1
+      flags:
+        migStrategy: none
+      sharing:
+        timeSlicing:
+          resources:
+          - name: nvidia.com/gpu
+            replicas: 4
+  default: default   # use the config named "default" (the one above) on every node
+
+# The chart only runs on nodes labelled as GPU nodes. Minikube has no
+# Node Feature Discovery, so scripts/02-start-cluster.sh adds this label by hand:
+#   kubectl label node minikube nvidia.com/gpu.present=true

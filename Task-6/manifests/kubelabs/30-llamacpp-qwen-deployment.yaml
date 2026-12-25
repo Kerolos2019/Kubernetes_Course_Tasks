@@ -1,0 +1,77 @@
+# WHAT RAN ON KUBELABS (K3s, 2 vCPU / 4 GB, no GPU): REAL Qwen inference on CPU with llama.cpp instead of vLLM.
+# vLLM's CPU image (8+ GB) and RAM needs do not fit this machine; llama.cpp's server does.
+# Same OpenAI API (/v1/models, /v1/chat/completions), same name "vllm", same Service, Ingress,
+# PVC, probes and Kueue queue - only the inference engine is different.
+#
+# Model: the official Qwen GGUF build of Qwen2.5-0.5B-Instruct, 4-bit (Q4_K_M), about 0.4 GB.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm
+  namespace: ai-inference
+  labels:
+    app: vllm
+    kueue.x-k8s.io/queue-name: ai-queue
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vllm
+  template:
+    metadata:
+      labels:
+        app: vllm
+    spec:
+      terminationGracePeriodSeconds: 10
+      containers:
+      - name: llm
+        image: ghcr.io/ggml-org/llama.cpp:server       # the image's entrypoint is llama-server
+        args:
+        - "-hf"
+        - "Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M"     # download from Hugging Face (first start only)
+        - "--alias"
+        - "qwen"                                       # clients send "model": "qwen", like with vLLM
+        - "--host"
+        - "0.0.0.0"
+        - "--port"
+        - "8000"
+        - "-c"
+        - "2048"                                       # context length
+        - "-t"
+        - "2"                                          # CPU threads = the machine's 2 vCPUs
+        - "-np"
+        - "1"                                          # one request at a time
+        # Persistence proof: after the first start, "--offline" was appended (scripts/kubelabs/run-on-kubelabs.sh, step 7)
+        env:
+        - name: LLAMA_CACHE                            # where -hf stores the model ...
+          value: /models/llama-cache
+        - name: HF_HOME                                # ... (newer builds use the HF cache layout)
+          value: /models/hf
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests: {cpu: 300m, memory: 512Mi, nvidia.com/gpu: 1}   # GPU = SIMULATED (fake device plugin); 300m so it fits next to the fake GPU operator on 2 vCPU
+          limits:   {memory: 1500Mi, nvidia.com/gpu: 1}
+        # llama-server: /health = 503 "Loading model" while loading, 200 when ready
+        startupProbe:
+          httpGet: {path: /health, port: http}
+          periodSeconds: 5
+          failureThreshold: 120         # up to 10 min for download + load
+        readinessProbe:
+          httpGet: {path: /health, port: http}
+          periodSeconds: 10
+        livenessProbe:
+          httpGet: {path: /health, port: http}
+          periodSeconds: 15
+          timeoutSeconds: 5
+          failureThreshold: 3
+        volumeMounts:
+        - name: model-cache
+          mountPath: /models
+      volumes:
+      - name: model-cache
+        persistentVolumeClaim:
+          claimName: model-cache

@@ -1,0 +1,37 @@
+# Model cache: a local PersistentVolume on the Minikube node + a claim for it.
+#
+# vLLM downloads the model from Hugging Face into /root/.cache/huggingface.
+# We mount this volume there, so the files land on the node's disk (/data/hf-cache),
+# not inside the container. A new Pod finds them and skips the download.
+#
+# /data is one of the folders Minikube keeps across "minikube stop/start".
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: model-cache-pv
+  labels:
+    app.kubernetes.io/part-of: gpu-ai-inference
+spec:
+  capacity:
+    storage: 20Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain   # deleting the PVC keeps the downloaded model
+  storageClassName: manual                # "manual" = no provisioner; binds only to our PVC
+  hostPath:
+    path: /data/hf-cache
+    type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: model-cache
+  namespace: ai-inference
+spec:
+  storageClassName: manual
+  volumeName: model-cache-pv              # bind to exactly this PV
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi

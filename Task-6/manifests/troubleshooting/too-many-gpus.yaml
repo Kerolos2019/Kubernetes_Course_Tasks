@@ -1,0 +1,19 @@
+# Troubleshooting demo: a Pod that asks for more GPUs than the node has.
+# The node advertises 4 nvidia.com/gpu (time-slices); this asks for 5.
+# It has NO queue-name label, so Kueue ignores it and the normal scheduler handles it:
+#   STATUS Pending,  Events: "0/1 nodes are available: 1 Insufficient nvidia.com/gpu"
+# Compare with gpu-burn-2: also "pending", but held back by Kueue's QUOTA, not by the scheduler.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: too-many-gpus
+  namespace: ai-inference
+spec:
+  restartPolicy: Never
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: ["sleep", "3600"]
+    resources:
+      limits:
+        nvidia.com/gpu: 5
